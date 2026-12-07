@@ -1,3 +1,26 @@
+## 0.2.1
+
+### Fixed
+
+- `checkPath` and `expectedDeepLink` no longer throw `FormatException` for
+  a percent escape that is not UTF-8 (`/items/%FF`, `/items/%E2%82`) or a
+  lone UTF-16 surrogate. They return `PathRefusal.malformed`, and
+  `appendPath` throws the documented `ArgumentError`.
+- The builder accepted paths the app drops: a malformed escape such as
+  `/items/%ZZ` or `/items/100%`, and an escape that is not UTF-8 in the
+  query or fragment (`/items/42?ref=%FF`). The app has refused these as
+  undecodable since `imaji_install_attribution` 0.1.2, so the install
+  landed on the home screen. They are now refused as
+  `PathRefusal.malformed`. If a server sent such paths, encode the `%` as
+  `%25` before passing the path in.
+- The shared vectors (`referrer_vectors.json`) have `refused` rows for
+  these paths, so both packages are tested against them.
+
+### Docs
+
+- README: the refused-path list in "The five rules" names malformed
+  escapes.
+
 ## 0.2.0
 
 - Renamed from `imaji_referrer_builder`. To migrate, replace the dependency

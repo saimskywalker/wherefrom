@@ -6,10 +6,40 @@ Fixes land on the latest minor release of each package in this repository.
 
 | Package | Supported |
 |---|---|
-| `wherefrom` | 0.3.x |
+| `wherefrom` | 0.4.x |
 | `wherefrom_builder` | 0.2.x |
 
 Older versions do not get backports. Upgrade to the latest release first.
+
+## What the packages read, write and send
+
+`wherefrom` (the Flutter plugin):
+
+- **Android.** It asks the Play Store's Install Referrer service for the
+  referrer (through the `installreferrer` library, which adds the
+  `BIND_GET_INSTALL_REFERRER_SERVICE` permission), and `PackageManager` for
+  the installer package, the install and update times and the version name.
+  It writes up to three small files in `noBackupFilesDir`, which Android
+  backups skip: `imaji_install_attribution.first_seen`, `.handled` and
+  `.failed_reads`. They hold a timestamp or a count, nothing else.
+- **iOS.** Each `read()` on a device calls AdServices'
+  `AAAttribution.attributionToken()`. Apple's framework may contact Apple to
+  issue the token (a failure is `UnavailableReason.networkError`); the
+  plugin itself opens no connection. It writes two small files in
+  Application Support, excluded from backups: the handled marker and the
+  failed-read count.
+- **Sends nothing.** The plugin's own code (Dart, Kotlin and Swift) makes
+  no network request, has no analytics and logs nothing. The Dart side reads no files and opens no
+  connection; `packages/wherefrom/test/architecture_test.dart` fails if
+  code that does is added. What the app does with the referrer or the token
+  is up to the app.
+- **Logs.** `Attributed.toString()` includes the raw referrer, which can
+  carry campaign values or click IDs; the iOS token is shown only as its
+  length. `DeepLinkRejected.value` is text anyone can put in a store link.
+
+`wherefrom_builder` is pure Dart: it reads no files, opens no connection
+and has no runtime dependencies (`test/purity_test.dart` and CI check
+this).
 
 ## Reporting a vulnerability
 
