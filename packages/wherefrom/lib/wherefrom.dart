@@ -15,11 +15,11 @@
 /// ```
 library;
 
-export 'src/install_attribution.dart';
-export 'src/install_facts.dart';
-export 'src/install_referrer.dart';
-export 'src/install_source.dart';
-export 'src/method_channel.dart' show MethodChannelInstallAttribution;
-export 'src/platform_interface.dart';
-export 'src/play_store_url.dart';
-export 'src/result.dart';
+export 'src/api/install_attribution.dart';
+export 'src/model/install_facts.dart';
+export 'src/model/install_referrer.dart';
+export 'src/model/install_source.dart';
+export 'src/model/play_store_url.dart';
+export 'src/model/result.dart';
+export 'src/platform/method_channel.dart' show MethodChannelInstallAttribution;
+export 'src/platform/platform_interface.dart';
