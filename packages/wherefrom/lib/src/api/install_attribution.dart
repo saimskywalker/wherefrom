@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import 'install_facts.dart';
-import 'install_source.dart';
-import 'method_channel.dart';
-import 'platform_interface.dart';
-import 'result.dart';
+import '../model/install_facts.dart';
+import '../model/install_source.dart';
+import '../model/reply_decoding.dart';
+import '../model/result.dart';
+import '../platform/platform_interface.dart';
 
 /// Why [InstallAttribution.readOnce] returned `null`.
 enum ReadOnceSkip {
@@ -455,7 +455,7 @@ abstract final class InstallAttribution {
     assert(() {
       _override =
           result ??
-          MethodChannelInstallAttribution.classifyReferrer(
+          classifyReferrer(
             referrer ?? '',
             clickedAt: clickedAt,
             installBeganAt: installBeganAt,

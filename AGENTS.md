@@ -16,11 +16,34 @@ Two packages that share one set of test vectors:
 - `packages/wherefrom_builder`: pure Dart, no runtime dependencies; builds
   referrer strings and Play Store URLs on a server.
 
+The plugin's Dart code under `lib/src/` is layered; a folder may only
+import from folders above it in this list:
+
+| Folder | Holds | Touches |
+|---|---|---|
+| `model/` | results, reasons, `InstallReferrer` and the deep-link rule, `InstallSource`, `InstallFacts`, `PlayStoreUrl`, and the decoding of native replies (`reply_decoding.dart`) | nothing: no channel, no I/O |
+| `platform/` | `WherefromPlatform` and `MethodChannelInstallAttribution` | the method channel |
+| `api/` | `InstallAttribution`, `InstallClaim`, `ReadOnceSkip` | the platform instance |
+
+`test/architecture_test.dart` checks the import order, that `model/`
+imports only `package:flutter/foundation.dart` and core libraries, that only
+`platform/` uses the method channel, and that no Dart file reads files or
+opens a connection. Files, Binder calls and AdServices stay in Kotlin and
+Swift. Export public types from `lib/wherefrom.dart`; `reply_decoding.dart`
+is not exported. `wherefrom_builder` is two files and has no layers;
+`test/purity_test.dart` keeps its `lib/` free of I/O and third-party
+imports.
+
 Read before you touch:
 
 - parsing or building: the "Shared vectors" and "Never throw on input" rules
   in CONTRIBUTING.md, `packages/wherefrom/doc/decoding.md` and
   `packages/wherefrom/test/vectors/*.json`, which both packages' tests read.
+  The parser is `lib/src/model/install_referrer.dart`; the builder's path
+  check is `packages/wherefrom_builder/lib/src/path_check.dart`. Both must
+  agree: the builder may refuse more, never less.
+- what the native side sends: `lib/src/model/reply_decoding.dart` and the
+  `decodeReadReply` tests in `test/method_channel_test.dart`.
 - `readOnce()`, `claimOnce()` and the stored state:
   `packages/wherefrom/doc/consume-once.md`.
 - Android build setup: the "No Kotlin Gradle Plugin" rule in CONTRIBUTING.md

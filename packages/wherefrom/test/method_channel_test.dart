@@ -128,6 +128,62 @@ void main() {
         expect((result as Unavailable).reason, UnavailableReason.internalError);
       }
     });
+
+    test('a timestamp out of DateTime range is unknown, not a throw', () {
+      // DateTime holds at most 8.64e15 ms; Play's longs are not checked.
+      for (final seconds in <Object>[
+        9007199254740991,
+        9223372036854775807, // Long.MAX_VALUE: times 1000 overflows an int
+        8640000000001,
+        -9007199254740991,
+        1e300,
+        double.nan,
+        double.infinity,
+      ]) {
+        final result =
+            decode({
+                  'status': 'referrer',
+                  'referrer': 'utm_content=%2Fitems%2F42',
+                  'clickSeconds': seconds,
+                  'clickServerSeconds': seconds,
+                  'installBeginSeconds': seconds,
+                  'installBeginServerSeconds': seconds,
+                })
+                as Attributed;
+        expect(result.referrer!.utm.content, '/items/42', reason: '$seconds');
+        expect(result.clickedAt, isNull);
+        expect(result.clickedAtServer, isNull);
+        expect(result.installBeganAt, isNull);
+        expect(result.installBeganAtServer, isNull);
+      }
+    });
+
+    test('a field of the wrong type is ignored, not a throw', () {
+      final attributed =
+          decode({
+                'status': 'referrer',
+                'referrer': 'utm_content=%2Fitems%2F42',
+                'versionAtInstall': 7,
+              })
+              as Attributed;
+      expect(attributed.versionAtInstall, isNull);
+
+      // Not "no referrer": a referrer of the wrong type is a broken reply.
+      expect(
+        decode({'status': 'referrer', 'referrer': 42}),
+        isA<Unavailable>().having(
+          (r) => r.reason,
+          'reason',
+          UnavailableReason.internalError,
+        ),
+      );
+      expect(
+        decode({'status': 'unavailable', 'reason': 'timeout', 'message': 1}),
+        isA<Unavailable>()
+            .having((r) => r.reason, 'reason', UnavailableReason.timeout)
+            .having((r) => r.message, 'message', isNull),
+      );
+    });
   });
 
   group('over the channel', () {
@@ -168,6 +224,22 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       answer((_) => {'error': 'java.lang.SecurityException'});
       expect(await platform.installSource(), isNull);
+    });
+
+    test('a malformed install source is unknown, not a side-load', () {
+      expect(
+        MethodChannelInstallAttribution.decodeInstallSource({
+          'installerPackage': 7,
+        }),
+        isNull,
+      );
+      expect(
+        MethodChannelInstallAttribution.decodeInstallSource({
+          'installerPackage': 'com.android.vending',
+          'initiatingPackage': false,
+        }),
+        isNull,
+      );
     });
 
     test('iOS reports no install source', () async {
@@ -216,6 +288,20 @@ void main() {
       expect(facts.lastUpdatedAt, isNull);
       expect(facts.pluginFirstSeenAt, isNull);
       expect(facts.appVersion, isNull);
+      // One value out of DateTime range costs only that value.
+      answer(
+        (_) => {
+          'firstInstallMs': 9007199254740991,
+          'lastUpdateMs': 1700000600000,
+          'pluginFirstSeenMs': 1e300,
+          'versionName': '2.0.0',
+        },
+      );
+      final partial = (await platform.installFacts())!;
+      expect(partial.firstInstalledAt, isNull);
+      expect(partial.lastUpdatedAt, isNotNull);
+      expect(partial.pluginFirstSeenAt, isNull);
+      expect(partial.appVersion, '2.0.0');
       answer((_) => 'not a map');
       expect(await platform.installFacts(), isNull);
       answer((_) => throw PlatformException(code: 'io'));

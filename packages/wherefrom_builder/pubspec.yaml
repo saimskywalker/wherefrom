@@ -2,7 +2,7 @@ name: wherefrom_builder
 description: >-
   Pure Dart: builds Google Play install-referrer strings and store URLs on a
   server, for deferred deep links.
-version: 0.2.0
+version: 0.2.1
 repository: https://github.com/saimskywalker/wherefrom/tree/main/packages/wherefrom_builder
 issue_tracker: https://github.com/saimskywalker/wherefrom/issues
 topics:

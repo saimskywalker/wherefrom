@@ -1,9 +1,9 @@
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
-import 'install_facts.dart';
-import 'install_source.dart';
+import '../model/install_facts.dart';
+import '../model/install_source.dart';
+import '../model/result.dart';
 import 'method_channel.dart';
-import 'result.dart';
 
 /// The contract a platform implementation fulfils.
 ///

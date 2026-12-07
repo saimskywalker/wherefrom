@@ -85,6 +85,17 @@ By submitting a contribution you confirm that you wrote it, that you have the
 right to submit it, and that it may be distributed under the project license
 (see [LICENSE](LICENSE)).
 
+## Where code goes
+
+The plugin's Dart code is in three folders under
+`packages/wherefrom/lib/src/`: `model/` (values, parsing and the decoding of
+native replies; no channel and no I/O), `platform/` (the platform interface
+and the method channel) and `api/` (`InstallAttribution`). A folder imports
+only from the ones before it, and `test/architecture_test.dart` checks
+that. Most fixes belong in `model/`, where a test needs no channel and no
+device. The table in [AGENTS.md](AGENTS.md#what-wherefrom-is) says what
+lives where.
+
 ## Ground rules
 
 - **No Kotlin Gradle Plugin.** The Android plugin uses AGP built-in Kotlin;

@@ -1,6 +1,8 @@
 # wherefrom_builder — build Play install-referrer links on a server
 
+[![pub version](https://img.shields.io/pub/v/wherefrom_builder.svg)](https://pub.dev/packages/wherefrom_builder)
 [![CI](https://github.com/saimskywalker/wherefrom/actions/workflows/ci.yml/badge.svg)](https://github.com/saimskywalker/wherefrom/actions/workflows/ci.yml)
+[![Dart](https://img.shields.io/badge/dart-%E2%89%A5%203.8-0175C2?logo=dart)](https://dart.dev/get-dart)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Pure Dart, **no Flutter, no runtime dependencies**. Builds the Google Play
@@ -87,9 +89,10 @@ should too.
    is counted as an install and lands on home. `appendPath` throws an
    `ArgumentError` naming the reason, with the same rules as
    `deepLink(allow: …, hosts: …)`: `/items` allows `/items` and `/items/42`,
-   never `/itemsX`; `//host`, `.`/`..` segments, backslashes and control
-   characters are refused; an absolute URL only as `https` on one of
-   `hosts`. It is stricter in two places (surrounding whitespace, and a dot
+   never `/itemsX`; `//host`, `.`/`..` segments, backslashes, control
+   characters and percent escapes that are malformed or not UTF-8 (`%ZZ`,
+   a lone `%`, `%FF`) are refused; an absolute URL only as `https` on one
+   of `hosts`. It is stricter in two places (surrounding whitespace, and a dot
    segment the URI parser would silently remove), because emitting either
    is a bug.
 5. **A target that is not public carries no path.** The referrer is visible

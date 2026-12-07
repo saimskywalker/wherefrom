@@ -1,3 +1,46 @@
+## 0.4.1
+
+No API change. The exported names, the method channel, the stored state
+and the native code are the same as in 0.4.0.
+
+### Fixed
+
+- A Play reply with a timestamp no `DateTime` can hold (for example
+  `Long.MAX_VALUE` seconds) no longer turns an attributed install into
+  `Unavailable(internalError)`. The timestamp becomes `null` and the
+  referrer is kept. `decodeReadReply` threw `RangeError` before, despite
+  its "never throws" contract.
+- In `installFacts()`, one such timestamp no longer costs the other facts:
+  only that field is `null`. Before, the whole result was `null`, which
+  also turned `treatUpgradesAsHandled` off for that launch.
+- A native reply field of the wrong type no longer throws a `TypeError`:
+  a wrong-typed `versionAtInstall` or `message` is `null`, a wrong-typed
+  referrer is `Unavailable(internalError)`, and a wrong-typed installer
+  package makes `installSource()` `null` (unknown) rather than a guess.
+
+### Security and privacy
+
+- Repository CI, no package change: the `PR rules` check printed pull
+  request file names and added lines as they were, so a file named
+  `::error title=Fake::x` or an added line starting with `::` ran as a
+  GitHub Actions workflow command (a fake annotation, or `::add-mask::`
+  hiding log output). The lint-suppression step now prints them between
+  `::stop-commands::` and a random token, and names each changed lint
+  configuration file on its own line.
+
+### Docs
+
+- README rewritten: requirements, what the plugin reads, stores and sends
+  ("Your data"), and how to contribute.
+- SECURITY.md lists the supported versions (0.4.x) and what the plugin
+  reads, writes and sends.
+- The Dart sources are grouped by layer under `lib/src/`: `model/` (values,
+  parsing and reply decoding, no channel and no I/O), `platform/` (the
+  platform interface and the method channel) and `api/`
+  (`InstallAttribution`). `test/architecture_test.dart` enforces the import
+  direction and that the Dart side reads no files and opens no connection.
+  Import `package:wherefrom/wherefrom.dart`, not files under `src/`.
+
 ## 0.4.0
 
 - **Breaking:** the UTM getters moved into a small value class.

@@ -249,6 +249,19 @@ void main() {
       '/admin': PathRefusal.notAllowlisted,
       '/itemsX': PathRefusal.notAllowlisted,
       '/invite': null, // the base of the /invite/ prefix is allowed too
+      // The app refuses every escape that is malformed or not UTF-8, in the
+      // path, query or fragment, so the builder must too.
+      '/items/%': PathRefusal.malformed,
+      '/items/%ZZ': PathRefusal.malformed,
+      '/items/%2': PathRefusal.malformed,
+      '/items/%FF': PathRefusal.malformed,
+      '/items/%C3': PathRefusal.malformed,
+      '/items/%E2%82': PathRefusal.malformed,
+      '/items/1?x=%FF': PathRefusal.malformed,
+      '/items/1#%ZZ': PathRefusal.malformed,
+      '/items/\uD800': PathRefusal.malformed, // a lone UTF-16 surrogate
+      '/items/caf\u00e9': null, // unescaped non-ASCII text is fine
+      '/items/caf%C3%A9': null,
     };
     cases.forEach((path, expected) {
       test('${Uri.encodeComponent(path)} -> ${expected?.name ?? 'ok'}', () {
@@ -264,6 +277,63 @@ void main() {
         PlayStoreUrl.checkPath('/items/1', allow: ['items']),
         PathRefusal.notAllowlisted,
       );
+    });
+
+    test('never throws, and appendPath throws only ArgumentError', () {
+      const parts = [
+        '/',
+        'items',
+        '%',
+        '%2',
+        '%2F',
+        '%FF',
+        '%C3',
+        '%A9',
+        '%ZZ',
+        '?',
+        '#',
+        '=',
+        '&',
+        '.',
+        '..',
+        '%2e',
+        ' ',
+        '\u00e9',
+        '\uD800',
+        '\uDC00',
+        'https:',
+        '//',
+        'example.com',
+        ':80',
+        '@',
+        '+',
+        '%25',
+      ];
+      var seed = 1;
+      int next(int max) =>
+          (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % max;
+      for (var i = 0; i < 20000; i++) {
+        final path = List.generate(
+          1 + next(6),
+          (_) => parts[next(parts.length)],
+        ).join();
+        final refusal = PlayStoreUrl.checkPath(
+          path,
+          allow: _allow,
+          hosts: ['example.com'],
+        );
+        try {
+          PlayStoreUrl.appendPath(
+            '',
+            path,
+            allow: _allow,
+            hosts: ['example.com'],
+          );
+          expect(refusal, isNull, reason: path);
+        } on ArgumentError {
+          expect(refusal, isNotNull, reason: path);
+        }
+      }
     });
 
     test('the / prefix allows every safe path', () {

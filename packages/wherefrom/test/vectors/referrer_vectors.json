@@ -240,6 +240,41 @@
       "app_drops_path": false
     },
     {
+      "name": "a malformed escape",
+      "campaign": "",
+      "path": "/items/%ZZ",
+      "reason": "malformed",
+      "app_drops_path": true
+    },
+    {
+      "name": "a lone percent sign",
+      "campaign": "",
+      "path": "/items/100%",
+      "reason": "malformed",
+      "app_drops_path": true
+    },
+    {
+      "name": "an escape that is not UTF-8",
+      "campaign": "",
+      "path": "/items/%FF",
+      "reason": "malformed",
+      "app_drops_path": true
+    },
+    {
+      "name": "a truncated multi-byte escape",
+      "campaign": "",
+      "path": "/items/%E2%82",
+      "reason": "malformed",
+      "app_drops_path": true
+    },
+    {
+      "name": "an escape that is not UTF-8, in the query",
+      "campaign": "",
+      "path": "/items/42?ref=%FF",
+      "reason": "malformed",
+      "app_drops_path": true
+    },
+    {
       "name": "a campaign that already holds the key",
       "campaign": "utm_source=share&utm_content=spring",
       "path": "/items/42",
