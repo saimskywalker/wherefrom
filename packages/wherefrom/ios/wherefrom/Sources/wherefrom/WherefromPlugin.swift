@@ -5,15 +5,25 @@ import AdServices
 
 /// Flutter entry point on iOS.
 ///
-/// `read` returns the AdServices attribution token. Fetching it
-/// needs no App Tracking Transparency prompt. Every failure is sent back as
-/// data (`status: unavailable`) — never as a FlutterError.
+/// `read` calls AdServices only when the arguments hold `appleAdsToken: true`;
+/// without it the answer is `notRequested`. Fetching the token needs no App
+/// Tracking Transparency prompt. Every failure is sent back as data
+/// (`status: unavailable`) — never as a FlutterError.
 public final class WherefromPlugin: NSObject, FlutterPlugin {
   private static let channelName = "io.github.saimskywalker/wherefrom"
 
   /// `attributionToken()` is synchronous and may take a moment; it never runs
   /// on the main thread.
   private let worker = DispatchQueue(label: "wherefrom", qos: .utility)
+
+  /// The only call into AdServices. RunnerTests replaces it.
+  var fetchToken: () throws -> String = {
+    #if targetEnvironment(simulator)
+      throw SimulatorHasNoToken()
+    #else
+      return try AAAttribution.attributionToken()
+    #endif
+  }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: channelName, binaryMessenger: registrar.messenger())
@@ -24,6 +34,10 @@ public final class WherefromPlugin: NSObject, FlutterPlugin {
     switch call.method {
     case "read":
       let arguments = call.arguments as? [String: Any]
+      guard arguments?["appleAdsToken"] as? Bool == true else {
+        result(Self.unavailable("notRequested", "The Apple Ads token was not requested."))
+        return
+      }
       let timeoutMs = (arguments?["timeoutMs"] as? NSNumber)?.intValue ?? 10_000
       read(timeoutMs: max(1, timeoutMs), reply: ReplyOnce(result))
     case "installSource":
@@ -52,29 +66,26 @@ public final class WherefromPlugin: NSObject, FlutterPlugin {
   }
 
   private func read(timeoutMs: Int, reply: ReplyOnce) {
-    #if targetEnvironment(simulator)
+    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(timeoutMs)) {
       reply.send(
-        Self.unavailable(
-          "notSupported", "AdServices does not issue attribution tokens on the simulator."))
-    #else
-      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(timeoutMs)) {
-        reply.send(
-          Self.unavailable("timeout", "No attribution token within \(timeoutMs)ms."))
+        Self.unavailable("timeout", "No attribution token within \(timeoutMs)ms."))
+    }
+    worker.async { [fetchToken] in
+      let outcome: [String: Any]
+      do {
+        outcome = ["status": "token", "token": try fetchToken()]
+      } catch {
+        outcome = Self.map(error)
       }
-      worker.async {
-        let outcome: [String: Any]
-        do {
-          let token = try AAAttribution.attributionToken()
-          outcome = ["status": "token", "token": token]
-        } catch {
-          outcome = Self.map(error)
-        }
-        DispatchQueue.main.async { reply.send(outcome) }
-      }
-    #endif
+      DispatchQueue.main.async { reply.send(outcome) }
+    }
   }
 
   private static func map(_ error: Error) -> [String: Any] {
+    if error is SimulatorHasNoToken {
+      return unavailable(
+        "notSupported", "AdServices does not issue attribution tokens on the simulator.")
+    }
     guard let attributionError = error as? AAAttributionError else {
       return unavailable("internalError", error.localizedDescription)
     }
@@ -106,6 +117,8 @@ public final class WherefromPlugin: NSObject, FlutterPlugin {
     }
   }
 }
+
+private struct SimulatorHasNoToken: Error {}
 
 /// Completes a FlutterResult at most once. Only touched on the main thread.
 private final class ReplyOnce {

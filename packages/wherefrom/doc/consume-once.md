@@ -63,6 +63,29 @@ Pass `treatUpgradesAsHandled: false` to keep the 0.1 behaviour.
 `maxClickAge` are no-ops (the AdServices token carries no click time).
 `pastInstallFlow` is app state and applies on both platforms.
 
+## iOS: what is stored with and without `appleAdsToken`
+
+| | Default | `appleAdsToken: true` |
+|---|---|---|
+| `readOnce()` | `Unavailable(notRequested)` on every launch. The read stores nothing. | `AppleAdsToken` on every launch until `markHandled()`, or `Unavailable`. The read stores nothing. |
+| `claimOnce()` | `null`, `lastSkipReason` is `notRequested`. No claim, no failure counted, nothing marked. | A claim with an `AppleAdsToken`. `complete()` marks the install handled; `release()` does not. A failure such as `networkError` or `timeout` counts against the budget. |
+
+`pastInstallFlow` is asked before the read in both columns, so an answer of
+`true` marks the install handled even without the opt-in.
+
+- **Opting in later works.** The default leaves an install unhandled, so when
+  an update of your app starts to pass `appleAdsToken: true`, existing
+  installs get a token too, once. Apple answers for clicks up to 30 days
+  before the download, so your server decides what an old install means. To
+  leave existing installs out, call `markHandled()` for them first.
+- **State from 0.4 is kept.** An install that 0.4 marked handled stays
+  handled, and no token is fetched for it.
+- **Complete after the server has the token.** It is valid for 24 hours and
+  the plugin does not store it. If the upload fails, `release()` the claim;
+  the next launch fetches a new one.
+- **The simulator** issues no token: with the opt-in, `claimOnce()` counts
+  `notSupported` against the budget, and `clearHandled()` resets it.
+
 ## Route only while the user is still in the install flow
 
 A deferred link belongs to the install, sign-up and first-run flow. A

@@ -52,5 +52,6 @@ referrer with `InstallReferrer(raw, decoding: ReferrerDecoding.rfc3986)`; see
 
 ## iOS
 
-On iOS this plugin reads the AdServices token and never the clipboard; keep
+On iOS this plugin reads the AdServices token if you pass
+`appleAdsToken: true`, nothing otherwise, and never the clipboard; keep
 a clipboard or "paste link" flow of your own if you rely on one.

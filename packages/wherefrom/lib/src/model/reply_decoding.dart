@@ -40,11 +40,7 @@ InstallAttributionResult decodeReadReply(
     case 'token':
       final token = reply['token'];
       if (token is String && token.isNotEmpty) {
-        return Attributed(
-          source: AttributionSource.appleAds,
-          token: token,
-          installSource: installSource,
-        );
+        return AppleAdsToken(token);
       }
       return Unavailable(
         UnavailableReason.internalError,

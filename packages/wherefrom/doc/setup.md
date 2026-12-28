@@ -18,7 +18,7 @@ or add it to `pubspec.yaml` yourself:
 
 ```yaml
 dependencies:
-  wherefrom: ^0.4.0
+  wherefrom: ^0.5.0
 ```
 
 ## Tracking `main`
@@ -54,10 +54,11 @@ match on the plugin's build file, and there is nothing to match.
 | AGP 8.x | Yes, as long as the app has KGP 2.0+ on its classpath (every Flutter 3.44+ template does). |
 
 With built-in Kotlin, AGP compiles Kotlin with the KGP version on the build
-classpath. Flutter 3.47 requires 2.2.20+, while AGP 9.1 alone brings 2.2.10,
-so keep the template's `id("org.jetbrains.kotlin.android") version "2.4.0"
-apply false` in the app's `settings.gradle.kts`. It is a version pin, applied
-to no module, and Flutter does not warn about it.
+classpath, and Flutter refuses versions that are too old. Flutter 3.50 needs
+AGP 9.1.1+ and KGP 2.4.10+, and warns below AGP 9.3.1, KGP 2.4.20 and Gradle
+9.5.0. Keep a line such as `id("org.jetbrains.kotlin.android") version
+"2.4.20" apply false` in the app's `settings.gradle.kts`. It is a version
+pin, applied to no module, and Flutter does not warn about it.
 
 ## Release builds
 
@@ -77,3 +78,32 @@ CI builds the example the way a store receives it, on every push
 - **iOS.** Release builds for devices with Swift Package Manager (the
   example) and with CocoaPods (a new app with Swift Package Manager turned
   off). Both must contain the plugin's `PrivacyInfo.xcprivacy`.
+
+## AdServices is linked, not called
+
+Without `appleAdsToken: true` the plugin never calls AdServices, but the
+framework is still linked: `otool -L` on a release build of your app lists
+`AdServices.framework`, whether or not you opt in. There is no build setting
+to leave it out.
+
+Weak linking was tried and not adopted, because it does not remove that
+entry. Release device builds, Xcode 27.3, Flutter 3.47.7, December 2026:
+
+| Integration | Change | `otool -L` for AdServices |
+|---|---|---|
+| SwiftPM | none (`.linkedFramework`) | listed in `Runner` |
+| SwiftPM | `.unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "AdServices"])` | listed, marked `weak` |
+| CocoaPods | none (`s.frameworks`) | listed in `Runner` and `wherefrom.framework` |
+| CocoaPods | `s.weak_frameworks` | listed in both, marked `weak` |
+
+Weak linking lets an app start on a system that lacks the framework.
+AdServices exists since iOS 14.3 and the plugin needs iOS 15, so it would
+gain nothing here, and `Package.swift` has no weak-linking setting other
+than `unsafeFlags`. To check your own build:
+
+```bash
+otool -L build/ios/iphoneos/Runner.app/Runner | grep AdServices
+```
+
+If your app must not link the framework at all, do not include this plugin
+in its iOS build.

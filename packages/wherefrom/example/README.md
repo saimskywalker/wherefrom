@@ -2,7 +2,7 @@
 
 A Flutter app that shows every state of
 [`wherefrom`](../README.md): `Attributed`, `Organic` and
-`Unavailable(reason)`, the install source, the deep-link helper with an
+`Unavailable(reason)`, the opt-in `AppleAdsToken` on iOS, the install source, the deep-link helper with an
 allowlist, and the consume-once store.
 
 On an emulator or a side-loaded build the real read reports `Organic` or

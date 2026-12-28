@@ -175,14 +175,22 @@ the Play Store app directly.
 
 ## 6. iOS: the AdServices token
 
-- `read()` returns `Attributed(source: AttributionSource.appleAds, token: ...)`
-  on a **physical device**. The **simulator** returns
-  `Unavailable(notSupported)` by design.
+| Call | Physical device | Simulator |
+|---|---|---|
+| `read()` | `Unavailable(notRequested)`, no AdServices call | the same |
+| `read(appleAdsToken: true)` | `AppleAdsToken(token)`, or `Unavailable` | `Unavailable(notSupported)`: it issues no tokens |
+
+- The example app has an `appleAdsToken` switch on iOS.
+- To exercise your upload code on a simulator, use
+  `debugOverride(result: const AppleAdsToken('fake'))`. As on a device, the
+  token arrives only when the read passes `appleAdsToken: true`.
 - No App Tracking Transparency prompt is needed to fetch the token.
-- The token is opaque and valid for 24 hours. To learn whether the install
+- **A token is not an attribution**; installs with no campaign get one too.
+  It is opaque and valid for 24 hours. To learn whether the install
   came from an Apple Ads campaign, your **server** POSTs it to Apple's
-  AdServices attribution API. Only installs that followed an Apple Ads tap
-  resolve to campaign data; that call is out of scope for this plugin.
+  [AdServices attribution API](https://developer.apple.com/documentation/adservices/aaattribution/attributiontoken()),
+  which answers `attribution: true` with campaign data, or
+  `attribution: false`. That call is out of scope for this plugin.
 - iOS has no equivalent of the Play referrer, so there is no deferred deep
   link payload on iOS. Common alternatives: a "paste link" button, or a
   server-side match you are comfortable defending to your users.
@@ -213,6 +221,13 @@ class FakeAttribution extends WherefromPlatform {
     failures = 0;
     return true;
   }
+
+  // Optional: what an app that passes `appleAdsToken: true` gets. The default
+  // calls read().
+  @override
+  Future<InstallAttributionResult> readWithAppleAdsToken({
+    required Duration timeout,
+  }) async => const AppleAdsToken('fake');
 
   // Optional: the retry budget of claimOnce(). Without these two, claimOnce()
   // still takes its in-process lock but counts no failures.

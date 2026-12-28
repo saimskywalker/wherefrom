@@ -6,7 +6,7 @@ Fixes land on the latest minor release of each package in this repository.
 
 | Package | Supported |
 |---|---|
-| `wherefrom` | 0.4.x |
+| `wherefrom` | 0.5.x |
 | `wherefrom_builder` | 0.2.x |
 
 Older versions do not get backports. Upgrade to the latest release first.
@@ -22,7 +22,8 @@ Older versions do not get backports. Upgrade to the latest release first.
   It writes up to three small files in `noBackupFilesDir`, which Android
   backups skip: `imaji_install_attribution.first_seen`, `.handled` and
   `.failed_reads`. They hold a timestamp or a count, nothing else.
-- **iOS.** Each `read()` on a device calls AdServices'
+- **iOS.** By default it reads nothing and does not call AdServices. Only
+  with `appleAdsToken: true` does a read on a device call
   `AAAttribution.attributionToken()`. Apple's framework may contact Apple to
   issue the token (a failure is `UnavailableReason.networkError`); the
   plugin itself opens no connection. It writes two small files in

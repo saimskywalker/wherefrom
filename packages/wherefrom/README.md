@@ -3,9 +3,10 @@
 **Find out where an install came from, and open the link the user tapped
 before they installed.**
 
-A Flutter plugin that reads the Google Play Install Referrer on Android and
-the Apple AdServices token on iOS, and returns one typed result: a campaign,
-an organic install, or the reason nothing could be read. It never throws,
+A Flutter plugin that reads the Google Play Install Referrer on Android and,
+only if you ask for it, the Apple AdServices token on iOS. It returns one
+typed result: a campaign, an Apple Ads token, an organic install, or the
+reason nothing could be read. It never throws,
 needs no manifest edits, `Info.plist` keys or App Tracking Transparency
 prompt, and turns a referrer into an in-app path only if that path is on
 your allowlist.
@@ -43,16 +44,15 @@ versions for both stores on every push
 import 'package:wherefrom/wherefrom.dart';
 
 Future<void> routeFromInstall(GoRouter router) async {
-  // null once handled, while another startup path holds the claim, or after
-  // a failed read (retried on the next launch, up to a budget).
+  // null once handled, while another startup path holds the claim, after a
+  // failed read (retried on the next launch, up to a budget), and on iOS,
+  // which has no install referrer.
   final claim = await InstallAttribution.claimOnce();
   if (claim == null) return;
   switch (claim.result) {
     case Attributed(:final referrer?):
       final link = referrer.deepLink(allow: ['/items/', '/profile/']);
       if (link != null) router.go(link.toString());
-    case Attributed(:final token?):
-      await sendToServer(token); // iOS: resolve with Apple's attribution API
     case _:
       break; // installed with no campaign
   }
@@ -64,7 +64,7 @@ Run against the referrer
 `utm_source=newsletter&utm_campaign=spring&utm_content=%2Fitems%2F42`:
 
 ```text
-read(): Attributed(source: googlePlay, referrer: utm_source=newsletter&utm_campaign=spring&utm_content=%2Fitems%2F42, token: null, clickedAt: null)
+read(): Attributed(source: googlePlay, referrer: utm_source=newsletter&utm_campaign=spring&utm_content=%2Fitems%2F42, clickedAt: null)
 routed: [/items/42]
 second launch: claimOnce() -> null (handled)
 ```
@@ -76,11 +76,38 @@ you can test routing without a Play install; the
 [testing guide](https://github.com/saimskywalker/wherefrom/blob/main/packages/wherefrom/TESTING.md)
 shows how to see a real one.
 
+### iOS: opt in to the Apple Ads token
+
+By default nothing is read on iOS: no AdServices call, no token, and the
+result is `Unavailable(notRequested)`. If you run Apple Ads campaigns, ask
+for the token:
+
+```dart
+final claim = await InstallAttribution.claimOnce(appleAdsToken: true);
+if (claim == null) return;
+switch (claim.result) {
+  case Attributed(:final referrer?):
+    openLink(referrer); // Android, as above
+  case AppleAdsToken(:final token):
+    // iOS: your server resolves it with Apple. Not sent? Retry next launch.
+    if (!await sendToServer(token)) return claim.release();
+  case _:
+    break;
+}
+await claim.complete();
+```
+
+A token is not an attribution. Apple issues one for installs with no
+campaign too, so the result is `AppleAdsToken`, never `Attributed`; your
+server gets the answer from
+[Apple's attribution API](https://developer.apple.com/documentation/adservices/aaattribution/attributiontoken()).
+The option changes nothing on Android, so one call can serve both platforms.
+
 ## What it does
 
 | Feature | Where | What you get |
 |---|:---:|---|
-| One typed result | ![Android](https://img.shields.io/badge/-Android-3DDC84) ![iOS](https://img.shields.io/badge/-iOS-555555) | `Attributed`, `Organic` or `Unavailable(reason)` from a `read()` that never throws |
+| One typed result | ![Android](https://img.shields.io/badge/-Android-3DDC84) ![iOS](https://img.shields.io/badge/-iOS-555555) | `Attributed`, `AppleAdsToken` (iOS, opt-in), `Organic` or `Unavailable(reason)` from a `read()` that never throws |
 | No frozen UI | ![Android](https://img.shields.io/badge/-Android-3DDC84) ![iOS](https://img.shields.io/badge/-iOS-555555) | The Play Binder calls and the AdServices call run off the main thread, with a timeout (default 10 s) |
 | Typed failures | ![Android](https://img.shields.io/badge/-Android-3DDC84) ![iOS](https://img.shields.io/badge/-iOS-555555) | `DeadObjectException`, `PERMISSION_ERROR`, a null bundle, a missing Play Store, an AdServices network error and more each have their own `UnavailableReason` |
 | Consume once | ![Android](https://img.shields.io/badge/-Android-3DDC84) ![iOS](https://img.shields.io/badge/-iOS-555555) | `readOnce()` and `claimOnce()`: first launch only, one claim per process, a retry budget that survives restarts; upgrades from a version without the plugin are skipped on Android |
@@ -103,8 +130,8 @@ utm_source=google-play&utm_medium=organic           -> DeepLinkRejected(absent)
 
 What the platforms cannot tell you: iOS has no deferred deep link and no
 installer package, so `InstallSource` and the upgrade check are Android
-only, and the iOS token says nothing until your server resolves it with
-Apple. While developing you will see `Organic`, because Play did not
+only, and the opt-in iOS token says nothing until your server resolves it
+with Apple. While developing you will see `Organic`, because Play did not
 install your debug build.
 
 The guides go further:
@@ -123,8 +150,9 @@ The plugin reads what the platform hands your app about its own install,
 and gives it to your code. It does not send it anywhere:
 
 - **No network requests of its own, no analytics, no logging** in its Dart,
-  Kotlin or Swift code. On iOS, Apple's AdServices framework may contact
-  Apple to issue the token (a failure is `UnavailableReason.networkError`).
+  Kotlin or Swift code. On iOS it calls Apple's AdServices only when you
+  pass `appleAdsToken: true`; the framework may then contact Apple to issue
+  the token (a failure is `UnavailableReason.networkError`).
   A test fails the build if Dart code that reads files or opens a
   connection is added.
 - **Adds one `<queries>` entry and one permission to your Android manifest**:
@@ -154,13 +182,14 @@ describes.
 
 ## Upgrading
 
-0.4.1 changes no API. From older versions:
-
+- **0.4 to 0.5:** on iOS a read no longer fetches the Apple Ads token. Pass
+  `appleAdsToken: true` to keep it, and replace `case Attributed(:final
+  token?)` with `case AppleAdsToken(:final token)`. Android is unchanged.
 - **0.3 to 0.4:** `referrer.utmSource` (and the other UTM getters) became
   `referrer.utm.source`, and `Attributed.installVersion` became
   `versionAtInstall`.
 - **From `imaji_install_attribution` (0.2.2 and older):** replace the
-  dependency with `wherefrom: ^0.4.0`, the import with
+  dependency with `wherefrom: ^0.5.0`, the import with
   `package:wherefrom/wherefrom.dart`, and test fakes extend
   `WherefromPlatform`. The stored state keeps its file names, so an
   upgraded app keeps its consume-once state.

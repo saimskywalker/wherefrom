@@ -28,6 +28,10 @@ enum ReadOnceSkip {
   /// launch asks again.
   pastInstallFlowFailed,
 
+  /// [InstallAttribution.claimOnce] only: iOS without `appleAdsToken: true`,
+  /// so there was nothing to read. Nothing was marked or counted.
+  notRequested,
+
   /// [InstallAttribution.claimOnce] only: another claim in this process is
   /// still held.
   claimedElsewhere,
@@ -57,7 +61,8 @@ enum ReadOnceSkip {
 final class InstallClaim {
   InstallClaim._(this.result);
 
-  /// What was read: [Attributed] or [Organic], never [Unavailable].
+  /// What was read: [Attributed], [AppleAdsToken] or [Organic], never
+  /// [Unavailable].
   final InstallAttributionResult result;
 
   bool _open = true;
@@ -84,8 +89,9 @@ final class InstallClaim {
 
 /// Where did this install come from?
 ///
-/// One call on both platforms: the Google Play Install Referrer on Android,
-/// the Apple AdServices attribution token on iOS.
+/// One call on both platforms: the Google Play Install Referrer on Android
+/// and, only with `appleAdsToken: true`, the Apple AdServices attribution
+/// token on iOS.
 ///
 /// ```dart
 /// final result = await InstallAttribution.read();
@@ -94,7 +100,7 @@ final class InstallClaim {
 ///     final link = referrer.deepLink(allow: ['/items/']);
 ///     if (link != null) router.go(link.toString());
 ///   case Attributed():
-///     // iOS: send `result.token` to your server.
+///   case AppleAdsToken(): // iOS, with `appleAdsToken: true` only
 ///   case Organic():
 ///   case Unavailable():
 /// }
@@ -107,7 +113,8 @@ abstract final class InstallAttribution {
   /// up on a reply, so a lost platform message can never hang [read].
   static const Duration _replyGrace = Duration(seconds: 2);
 
-  static Future<InstallAttributionResult>? _inFlight;
+  /// Reads in progress, by `appleAdsToken`.
+  static final Map<bool, Future<InstallAttributionResult>> _inFlight = {};
   static InstallAttributionResult? _override;
 
   /// Reads the install attribution. **Never throws.**
@@ -116,21 +123,44 @@ abstract final class InstallAttribution {
   /// On Android the Play Store Binder call runs off the platform thread and
   /// the read ends as [UnavailableReason.timeout] after [timeout].
   ///
+  /// On iOS this makes no AdServices call and returns
+  /// [UnavailableReason.notRequested], unless [appleAdsToken] is `true`: then
+  /// the result is an [AppleAdsToken] for your server to resolve. iOS has no
+  /// install referrer, so there is nothing else to report. The option has no
+  /// effect on Android.
+  ///
   /// The referrer does not change after install, so this is safe to call on
-  /// every launch; concurrent calls share one read.
+  /// every launch; concurrent calls with the same [appleAdsToken] share one
+  /// read.
   static Future<InstallAttributionResult> read({
     Duration timeout = defaultTimeout,
-  }) {
-    final override = _override;
-    if (override != null) return Future.value(override);
-    return _inFlight ??= _read(timeout).whenComplete(() => _inFlight = null);
+    bool appleAdsToken = false,
+  }) async {
+    final result =
+        _override ??
+        await (_inFlight[appleAdsToken] ??= _read(timeout, appleAdsToken)
+            .whenComplete(() {
+              _inFlight.remove(appleAdsToken);
+            }));
+    if (result is AppleAdsToken && !appleAdsToken) {
+      return const Unavailable(
+        UnavailableReason.notRequested,
+        message: 'A token was returned but not requested; it was dropped.',
+      );
+    }
+    return result;
   }
 
-  static Future<InstallAttributionResult> _read(Duration timeout) async {
+  static Future<InstallAttributionResult> _read(
+    Duration timeout,
+    bool appleAdsToken,
+  ) async {
     final effective = timeout <= Duration.zero ? defaultTimeout : timeout;
     try {
-      return await WherefromPlatform.instance
-          .read(timeout: effective)
+      final platform = WherefromPlatform.instance;
+      return await (appleAdsToken
+              ? platform.readWithAppleAdsToken(timeout: effective)
+              : platform.read(timeout: effective))
           // Re-type: an implementation may hand back a Future of a subtype
           // (`Future<Attributed>`), whose `timeout` would reject our
           // `Unavailable` fallback.
@@ -206,9 +236,14 @@ abstract final class InstallAttribution {
   ///   `doc/consume-once.md`. A check that throws counts as "don't know":
   ///   `null` is returned, nothing is marked, and the next launch asks again.
   ///
+  /// [appleAdsToken] is [read]'s. Without it, an unhandled iOS install gets
+  /// [UnavailableReason.notRequested] and the read stores nothing, so a later
+  /// version of the app that opts in still gets its token.
+  ///
   /// Never throws.
   static Future<InstallAttributionResult?> readOnce({
     Duration timeout = defaultTimeout,
+    bool appleAdsToken = false,
     bool treatUpgradesAsHandled = true,
     Duration? maxClickAge,
     FutureOr<bool> Function()? pastInstallFlow,
@@ -232,7 +267,7 @@ abstract final class InstallAttribution {
       }
     }
 
-    final result = await read(timeout: timeout);
+    final result = await read(timeout: timeout, appleAdsToken: appleAdsToken);
 
     if (maxClickAge != null && result is Attributed) {
       final clickedAt = result.clickedAtServer ?? result.clickedAt;
@@ -287,13 +322,16 @@ abstract final class InstallAttribution {
   ///   failure against the budget.
   ///
   /// The remaining options are [readOnce]'s. A successful read returns an
-  /// [InstallClaim] for [Attributed] and [Organic] results alike: call
-  /// [InstallClaim.complete] once it is acted on, or [InstallClaim.release]
-  /// to retry later. A platform that cannot count failures (an
-  /// implementation without `recordFailedRead`) gets no budget, only the
-  /// lock.
+  /// [InstallClaim] for [Attributed], [AppleAdsToken] and [Organic] results
+  /// alike: call [InstallClaim.complete] once it is acted on (for a token:
+  /// once your server has it), or [InstallClaim.release] to retry later. On
+  /// iOS without [appleAdsToken] there is nothing to claim: `null`
+  /// ([ReadOnceSkip.notRequested]), with nothing counted or marked. A
+  /// platform that cannot count failures (an implementation without
+  /// `recordFailedRead`) gets no budget, only the lock.
   static Future<InstallClaim?> claimOnce({
     Duration timeout = defaultTimeout,
+    bool appleAdsToken = false,
     int maxFailedReads = defaultMaxFailedReads,
     Set<UnavailableReason> terminal = defaultTerminalReasons,
     bool treatUpgradesAsHandled = true,
@@ -310,12 +348,16 @@ abstract final class InstallAttribution {
       }
       final result = await readOnce(
         timeout: timeout,
+        appleAdsToken: appleAdsToken,
         treatUpgradesAsHandled: treatUpgradesAsHandled,
         maxClickAge: maxClickAge,
         pastInstallFlow: pastInstallFlow,
       );
       if (result == null) return null;
       if (result is Unavailable) {
+        if (result.reason == UnavailableReason.notRequested) {
+          return _skip(ReadOnceSkip.notRequested);
+        }
         _lastFailure = result;
         if (terminal.contains(result.reason)) {
           return await _suppress(ReadOnceSkip.terminalFailure);
@@ -442,6 +484,9 @@ abstract final class InstallAttribution {
   /// `utm_source=newsletter&utm_content=%2Fitems%2F42`); it is classified by
   /// the same rule as a real one. Or pass a ready-made [result], for example
   /// `Unavailable(UnavailableReason.timeout)`.
+  ///
+  /// An [AppleAdsToken] still needs `appleAdsToken: true` in the read, as on a
+  /// device.
   ///
   /// The body runs inside an `assert`, so in profile and release builds this
   /// does nothing and [read] always asks the platform: a forgotten call can

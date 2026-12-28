@@ -4,8 +4,8 @@
 
 Firebase Dynamic Links has been shut down, and with it the easy way to carry
 a link through an app-store install. What is left is the platform itself:
-the Play Install Referrer on Android and the AdServices token on iOS.
-Reading the referrer safely has a few traps, and this plugin handles each
+the Play Install Referrer on Android and, for Apple Ads campaigns, the
+AdServices token on iOS. Reading the referrer safely has a few traps, and this plugin handles each
 of them:
 
 | Trap | What this plugin does |
@@ -25,6 +25,17 @@ of them:
 **Do I need the App Tracking Transparency prompt on iOS?** No. Fetching the
 AdServices token does not require ATT. Resolving it is a server-to-Apple call
 outside this plugin.
+
+**Why is every iOS install `Unavailable(notRequested)`?** iOS has no install
+referrer, and the Apple Ads token is opt-in: pass `appleAdsToken: true`. See
+[TESTING.md](../TESTING.md#6-ios-the-adservices-token).
+
+**Does an `AppleAdsToken` mean the install came from an ad?** No. Apple
+issues a token for installs with no campaign too. Your server POSTs it to
+Apple, which answers `attribution: true` or `false`.
+
+**Is AdServices in my app if I never opt in?** It is linked but not called;
+see [Setup](setup.md#adservices-is-linked-not-called).
 
 **Why do I always get `Organic` while developing?** Because Play did not
 install your debug build. See [TESTING.md](../TESTING.md).
@@ -57,7 +68,7 @@ and [`stack_deferred_link`](https://pub.dev/packages/stack_deferred_link).
 Each package's own page says what it covers.
 
 This plugin covers a wider job, install attribution on both platforms: the
-iOS AdServices token, typed failure reasons, consume-once claiming, installer
+opt-in iOS AdServices token, typed failure reasons, consume-once claiming, installer
 detection and the allowlisted deep-link helper. If reading the Android
 referrer is all you need, any of the plugins above may suit you better.
 Thanks to their maintainers for their work.

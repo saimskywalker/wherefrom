@@ -19,11 +19,26 @@ class MethodChannelInstallAttribution extends WherefromPlatform {
 
   @override
   Future<InstallAttributionResult> read({required Duration timeout}) async {
+    // Answered here, so an app binary built with an older native side makes
+    // no AdServices call either.
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      return const Unavailable(
+        UnavailableReason.notRequested,
+        message: 'The Apple Ads token was not requested.',
+      );
+    }
+    return _read({'timeoutMs': timeout.inMilliseconds});
+  }
+
+  @override
+  Future<InstallAttributionResult> readWithAppleAdsToken({
+    required Duration timeout,
+  }) => _read({'timeoutMs': timeout.inMilliseconds, 'appleAdsToken': true});
+
+  Future<InstallAttributionResult> _read(Map<String, Object> arguments) async {
     final Object? reply;
     try {
-      reply = await channel.invokeMethod<Object?>('read', {
-        'timeoutMs': timeout.inMilliseconds,
-      });
+      reply = await channel.invokeMethod<Object?>('read', arguments);
     } on MissingPluginException {
       return const Unavailable(
         UnavailableReason.notSupported,

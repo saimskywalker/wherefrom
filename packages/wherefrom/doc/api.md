@@ -4,25 +4,30 @@ The full API reference is on
 [pub.dev](https://pub.dev/documentation/wherefrom/latest/).
 This page explains the main types and how they fit together.
 
-## `InstallAttribution.read({Duration timeout})`
+## `InstallAttribution.read({Duration timeout, bool appleAdsToken = false})`
 
 Returns `Future<InstallAttributionResult>` and **never throws**.
 
 | Result | When |
 |---|---|
 | `Attributed(source: googlePlay, referrer, clickedAt, installBeganAt, …)` | Play returned a referrer with a campaign, a `gclid`, or any custom key |
-| `Attributed(source: appleAds, token)` | An iOS device returned an AdServices token |
+| `AppleAdsToken(token)` | iOS, only with `appleAdsToken: true`: AdServices issued a token. Not an attribution; your server resolves it with Apple |
 | `Organic(referrer)` | Play's default `utm_source=google-play&utm_medium=organic`, an empty referrer, or only `(not set)` values |
 | `Unavailable(reason, message)` | Nothing could be read; `reason` says why |
 
 Every result also carries `installSource` (Android; `null` on iOS).
 
-`UnavailableReason`: `notSupported` (web, desktop, iOS simulator), `timeout`,
+On iOS the default read makes no AdServices call and returns
+`Unavailable(notRequested)`. It is not `Organic`, because nothing was asked.
+`appleAdsToken: true` has no effect on Android.
+
+`UnavailableReason`: `notSupported` (web, desktop, and the iOS simulator with
+`appleAdsToken: true`), `notRequested` (iOS without it), `timeout`,
 `playStoreMissing`, `featureNotSupported`, `serviceUnavailable`,
 `serviceDisconnected`, `deadService`, `permissionError`, `developerError`,
 `nullDetails`, `unknownResponse`, `networkError` (iOS), `internalError`.
 
-Concurrent calls share one platform read. The default timeout is 10 seconds.
+Concurrent calls with the same `appleAdsToken` share one platform read. The default timeout is 10 seconds.
 
 To act on the referrer only once, use `readOnce()` or `claimOnce()`; see
 [Consume once](consume-once.md).
@@ -97,5 +102,10 @@ it.
   builds only; profile and release builds ignore it.
 - `WherefromPlatform.instance = FakeAttribution();`: unit tests
   without a device.
+- A `WherefromPlatform` of your own overrides `read()`, which must not fetch
+  an Apple Ads token. To support `appleAdsToken: true`, also override
+  `readWithAppleAdsToken()`; by default it calls `read()`. If `read()`
+  returns an `AppleAdsToken` anyway, an app that did not opt in gets
+  `Unavailable(notRequested)` instead.
 - **[TESTING.md](../TESTING.md)**: how to see a real referrer. Only a build
   that Google Play installed has one; side-loads never do.
