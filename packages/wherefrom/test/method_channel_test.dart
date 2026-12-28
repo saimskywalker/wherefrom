@@ -71,11 +71,11 @@ void main() {
       expect((result as Organic).referrer, isNull);
     });
 
-    test('an iOS token is Attributed(appleAds)', () {
-      final result = decode({'status': 'token', 'token': 'abc'}) as Attributed;
-      expect(result.source, AttributionSource.appleAds);
-      expect(result.token, 'abc');
-      expect(result.referrer, isNull);
+    test('an iOS token is an AppleAdsToken, never Attributed', () {
+      final result = decode({'status': 'token', 'token': 'abc'});
+      expect(result, isNot(isA<Attributed>()));
+      expect((result as AppleAdsToken).token, 'abc');
+      expect(result.toString(), isNot(contains('abc')), reason: 'for logs');
     });
 
     test('an empty token is internalError', () {
@@ -98,6 +98,7 @@ void main() {
         'unknownResponse',
         'internalError',
         'notSupported',
+        'notRequested',
         'networkError',
       ];
       for (final name in native) {
@@ -197,6 +198,42 @@ void main() {
       final result = await platform.read(timeout: const Duration(seconds: 4));
       expect(result, isA<Attributed>());
       expect(calls.first.arguments, {'timeoutMs': 4000});
+    });
+
+    test('on iOS read does not reach the native side', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      answer((_) => throw StateError('must not be called'));
+      final result = await platform.read(timeout: const Duration(seconds: 4));
+      expect((result as Unavailable).reason, UnavailableReason.notRequested);
+      expect(calls, isEmpty);
+    });
+
+    test('readWithAppleAdsToken sends the opt-in', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      answer((_) => {'status': 'token', 'token': 'abc'});
+      final result = await platform.readWithAppleAdsToken(
+        timeout: const Duration(seconds: 4),
+      );
+      expect((result as AppleAdsToken).token, 'abc');
+      expect(calls.single.method, 'read');
+      expect(calls.single.arguments, {
+        'timeoutMs': 4000,
+        'appleAdsToken': true,
+      });
+    });
+
+    test('the opt-in changes nothing on Android', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      answer(
+        (call) => switch (call.method) {
+          'read' => {'status': 'referrer', 'referrer': 'gclid=1'},
+          _ => null,
+        },
+      );
+      final result = await platform.readWithAppleAdsToken(
+        timeout: const Duration(seconds: 4),
+      );
+      expect(result, isA<Attributed>());
     });
 
     test('on Android the install source rides along', () async {

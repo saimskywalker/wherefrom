@@ -1,29 +1,76 @@
+import AdServices
 import Flutter
-import UIKit
 import XCTest
-
-// If your plugin has been explicitly set to "type: .dynamic" in the Package.swift,
-// you will need to add your plugin as a dependency of RunnerTests within Xcode.
 
 @testable import wherefrom
 
-// This demonstrates a simple unit test of the Swift portion of this plugin's implementation.
-//
-// See https://developer.apple.com/documentation/xctest for more information about using XCTest.
-
+/// The Swift dispatch of `read`: AdServices is asked only with the opt-in.
 class RunnerTests: XCTestCase {
 
-  func testGetPlatformVersion() {
-    let plugin = WherefromPlugin()
-
-    let call = FlutterMethodCall(methodName: "getPlatformVersion", arguments: [])
-
-    let resultExpectation = expectation(description: "result block must be called.")
-    plugin.handle(call) { result in
-      XCTAssertEqual(result as! String, "iOS " + UIDevice.current.systemVersion)
-      resultExpectation.fulfill()
+  private func read(_ plugin: WherefromPlugin, _ arguments: Any?) -> [String: Any]? {
+    var reply: [String: Any]?
+    let replied = expectation(description: "read replies")
+    plugin.handle(FlutterMethodCall(methodName: "read", arguments: arguments)) { value in
+      reply = value as? [String: Any]
+      replied.fulfill()
     }
-    waitForExpectations(timeout: 1)
+    wait(for: [replied], timeout: 5)
+    return reply
   }
 
+  func testReadWithoutTheOptInNeverFetchesAToken() {
+    let plugin = WherefromPlugin()
+    plugin.fetchToken = {
+      XCTFail("AdServices must not be called")
+      return "token"
+    }
+    let withoutOptIn: [Any?] = [
+      nil,
+      ["timeoutMs": 1000],
+      ["timeoutMs": 1000, "appleAdsToken": false],
+      ["timeoutMs": 1000, "appleAdsToken": "true"],
+    ]
+    for arguments in withoutOptIn {
+      let reply = read(plugin, arguments)
+      XCTAssertEqual(reply?["status"] as? String, "unavailable")
+      XCTAssertEqual(reply?["reason"] as? String, "notRequested")
+      XCTAssertNil(reply?["token"])
+    }
+  }
+
+  func testReadWithTheOptInReturnsTheToken() {
+    let plugin = WherefromPlugin()
+    plugin.fetchToken = {
+      XCTAssertFalse(Thread.isMainThread)
+      return "token"
+    }
+    let reply = read(plugin, ["timeoutMs": 1000, "appleAdsToken": true])
+    XCTAssertEqual(reply?["status"] as? String, "token")
+    XCTAssertEqual(reply?["token"] as? String, "token")
+  }
+
+  func testAFailedFetchIsATypedReason() {
+    let plugin = WherefromPlugin()
+    plugin.fetchToken = { throw AAAttributionError(.networkError) }
+    let reply = read(plugin, ["timeoutMs": 1000, "appleAdsToken": true])
+    XCTAssertEqual(reply?["status"] as? String, "unavailable")
+    XCTAssertEqual(reply?["reason"] as? String, "networkError")
+  }
+
+  func testASlowFetchEndsAsATimeout() {
+    let plugin = WherefromPlugin()
+    plugin.fetchToken = {
+      Thread.sleep(forTimeInterval: 1)
+      return "late"
+    }
+    let reply = read(plugin, ["timeoutMs": 50, "appleAdsToken": true])
+    XCTAssertEqual(reply?["reason"] as? String, "timeout")
+  }
+
+  #if targetEnvironment(simulator)
+    func testTheSimulatorIsNotSupported() {
+      let reply = read(WherefromPlugin(), ["timeoutMs": 1000, "appleAdsToken": true])
+      XCTAssertEqual(reply?["reason"] as? String, "notSupported")
+    }
+  #endif
 }

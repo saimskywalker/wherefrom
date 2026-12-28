@@ -2,9 +2,10 @@
 //   cd example && flutter test integration_test
 //
 // It cannot assert a specific attribution (that depends on how the build was
-// installed), only that the call completes with one of the three states and
+// installed), only that the call completes with a typed state and
 // never throws.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wherefrom/wherefrom.dart';
 import 'package:integration_test/integration_test.dart';
@@ -21,6 +22,18 @@ void main() {
       anyOf(isA<Attributed>(), isA<Organic>(), isA<Unavailable>()),
     );
   });
+
+  testWidgets('iOS without the opt-in reads nothing', (tester) async {
+    final result = await InstallAttribution.read();
+    expect(
+      result,
+      isA<Unavailable>().having(
+        (r) => r.reason,
+        'reason',
+        UnavailableReason.notRequested,
+      ),
+    );
+  }, skip: defaultTargetPlatform != TargetPlatform.iOS);
 
   testWidgets('consume-once marker round-trips', (tester) async {
     await InstallAttribution.clearHandled();

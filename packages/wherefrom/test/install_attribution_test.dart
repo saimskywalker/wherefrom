@@ -65,6 +65,28 @@ class FakePlatform extends WherefromPlatform {
   }
 }
 
+/// An iOS-like platform: a token with the opt-in, nothing without it.
+class FakeIos extends FakePlatform {
+  FakeIos() : super((_) async => _notRequested);
+
+  Future<InstallAttributionResult> Function() onToken = () async =>
+      const AppleAdsToken('abc');
+  int tokenReads = 0;
+
+  @override
+  Future<InstallAttributionResult> readWithAppleAdsToken({
+    required Duration timeout,
+  }) {
+    tokenReads++;
+    return onToken();
+  }
+}
+
+const _notRequested = Unavailable(UnavailableReason.notRequested);
+
+Matcher _unavailable(UnavailableReason reason) =>
+    isA<Unavailable>().having((r) => r.reason, 'reason', reason);
+
 class ImplementsInsteadOfExtends implements WherefromPlatform {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -155,6 +177,101 @@ void main() {
       expect(fake.reads, 1);
       await InstallAttribution.read();
       expect(fake.reads, 2, reason: 'a finished read is not cached');
+    });
+  });
+
+  group('appleAdsToken', () {
+    late FakeIos ios;
+
+    setUp(() => WherefromPlatform.instance = ios = FakeIos());
+
+    test('read asks for a token only with the opt-in', () async {
+      expect(await InstallAttribution.read(), same(_notRequested));
+      expect(ios.tokenReads, 0);
+      final result = await InstallAttribution.read(appleAdsToken: true);
+      expect((result as AppleAdsToken).token, 'abc');
+      expect(ios.tokenReads, 1);
+      expect(ios.reads, 1);
+    });
+
+    test('concurrent reads with and without it do not mix', () async {
+      final results = await Future.wait([
+        InstallAttribution.read(),
+        InstallAttribution.read(appleAdsToken: true),
+        InstallAttribution.read(appleAdsToken: true),
+      ]);
+      expect(results[0], same(_notRequested));
+      expect(results[1], isA<AppleAdsToken>());
+      expect(results[2], same(results[1]));
+      expect(ios.reads, 1);
+      expect(ios.tokenReads, 1);
+    });
+
+    test('a token nobody asked for is dropped', () async {
+      ios.onRead = (_) async => const AppleAdsToken('abc');
+      expect(
+        await InstallAttribution.read(),
+        _unavailable(UnavailableReason.notRequested),
+      );
+      InstallAttribution.debugOverride(result: const AppleAdsToken('fake'));
+      expect(
+        await InstallAttribution.read(),
+        _unavailable(UnavailableReason.notRequested),
+      );
+      expect(
+        await InstallAttribution.read(appleAdsToken: true),
+        isA<AppleAdsToken>(),
+      );
+    });
+
+    test('a platform without readWithAppleAdsToken falls back to read', () {
+      WherefromPlatform.instance = fake;
+      expect(
+        InstallAttribution.read(appleAdsToken: true),
+        completion(same(_attributed)),
+      );
+    });
+
+    test('without it, readOnce and claimOnce store nothing', () async {
+      for (var launch = 0; launch < 5; launch++) {
+        expect(await InstallAttribution.readOnce(), same(_notRequested));
+        expect(await InstallAttribution.claimOnce(maxFailedReads: 1), isNull);
+        expect(InstallAttribution.lastSkipReason, ReadOnceSkip.notRequested);
+      }
+      expect(ios.tokenReads, 0);
+      expect(ios.marks, 0);
+      expect(ios.failures, 0);
+
+      // A later version of the app opts in and still gets its token.
+      final claim = await InstallAttribution.claimOnce(appleAdsToken: true);
+      expect(claim!.result, isA<AppleAdsToken>());
+      claim.release();
+    });
+
+    test('with it, only complete() marks the install handled', () async {
+      final first = await InstallAttribution.claimOnce(appleAdsToken: true);
+      expect(first!.result, isA<AppleAdsToken>());
+      first.release();
+      expect(ios.handled, isFalse);
+      expect(
+        await InstallAttribution.readOnce(appleAdsToken: true),
+        isA<AppleAdsToken>(),
+      );
+      expect(ios.handled, isFalse);
+
+      final second = await InstallAttribution.claimOnce(appleAdsToken: true);
+      expect(await second!.complete(), isTrue);
+      expect(await InstallAttribution.claimOnce(appleAdsToken: true), isNull);
+      expect(InstallAttribution.lastSkipReason, ReadOnceSkip.handled);
+      expect(ios.tokenReads, 3, reason: 'none after complete()');
+    });
+
+    test('with it, a failed fetch counts against the budget', () async {
+      ios.onToken = () async =>
+          const Unavailable(UnavailableReason.networkError);
+      expect(await InstallAttribution.claimOnce(appleAdsToken: true), isNull);
+      expect(InstallAttribution.lastSkipReason, ReadOnceSkip.readFailed);
+      expect(ios.failures, 1);
     });
   });
 

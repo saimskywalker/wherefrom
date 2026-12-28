@@ -43,9 +43,20 @@ abstract class WherefromPlatform extends PlatformInterface {
 
   /// Reads the install attribution. Implementations should not throw; the
   /// public API still guards against it.
+  ///
+  /// Must not fetch an Apple Ads token: the app did not ask for one. The
+  /// public API turns an [AppleAdsToken] returned here into
+  /// [UnavailableReason.notRequested].
   Future<InstallAttributionResult> read({required Duration timeout}) {
     throw UnimplementedError('read() has not been implemented.');
   }
+
+  /// [read] for an app that passed `appleAdsToken: true`: on iOS, returns an
+  /// [AppleAdsToken]. The default calls [read], which is right for a platform
+  /// without AdServices and for an implementation that predates 0.5.0.
+  Future<InstallAttributionResult> readWithAppleAdsToken({
+    required Duration timeout,
+  }) => read(timeout: timeout);
 
   /// Which package installed the app, or `null` when unknown.
   Future<InstallSource?> installSource() async => null;

@@ -1,3 +1,65 @@
+## 0.5.0
+
+On iOS, a read no longer asks Apple for an advertising token unless you say
+so, and a token is no longer reported as an attribution (#33). Android
+behaves as before.
+
+### Breaking
+
+- **iOS makes no AdServices call by default.** `read()` and `readOnce()`
+  return `Unavailable(notRequested)`, and `claimOnce()` returns `null` with
+  `lastSkipReason == ReadOnceSkip.notRequested`, storing and counting
+  nothing. Pass `appleAdsToken: true` to get the token.
+- **The token is an `AppleAdsToken`, never `Attributed`.** Apple issues one
+  for installs with no campaign too; only your server can tell, by asking
+  Apple. `Attributed.token` and `AttributionSource.appleAds` are removed, so
+  code that relied on them fails to compile instead of never matching.
+- **New cases for exhaustive switches:** `AppleAdsToken` in
+  `InstallAttributionResult`, `notRequested` in `UnavailableReason` and in
+  `ReadOnceSkip`.
+
+To keep the token:
+
+```dart
+// 0.4
+final claim = await InstallAttribution.claimOnce();
+switch (claim?.result) {
+  case Attributed(:final referrer?):
+    openLink(referrer);
+  case Attributed(:final token?):
+    await sendToServer(token);
+  case _:
+    break;
+}
+
+// 0.5
+final claim = await InstallAttribution.claimOnce(appleAdsToken: true);
+switch (claim?.result) {
+  case Attributed(:final referrer?):
+    openLink(referrer);
+  case AppleAdsToken(:final token):
+    await sendToServer(token);
+  case _:
+    break;
+}
+```
+
+If you do not use Apple Ads, delete the token case and pass nothing. An
+install that 0.4 marked handled stays handled.
+
+### Added
+
+- `WherefromPlatform.readWithAppleAdsToken()`, for custom implementations and
+  test fakes. The default calls `read()`, so existing ones need no change
+  unless they return a token.
+- The example app has an `appleAdsToken` switch on iOS.
+
+### Docs
+
+- `doc/consume-once.md` lists what iOS stores with and without the opt-in.
+- `doc/setup.md` records that AdServices stays linked, with `otool -L`
+  results, and why weak linking was not adopted.
+
 ## 0.4.1
 
 No API change. The exported names, the method channel, the stored state

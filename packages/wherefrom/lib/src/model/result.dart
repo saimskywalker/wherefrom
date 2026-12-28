@@ -7,13 +7,6 @@ import 'install_source.dart';
 enum AttributionSource {
   /// The Google Play Install Referrer (Android).
   googlePlay,
-
-  /// The Apple AdServices attribution token (iOS 14.3+).
-  ///
-  /// The token only says "an attribution record may exist". Resolving it
-  /// into a campaign means a POST from your server to Apple's attribution
-  /// API, which this plugin deliberately does not do.
-  appleAds,
 }
 
 /// Why no attribution could be read. Every failure the platforms can produce
@@ -22,6 +15,11 @@ enum UnavailableReason {
   /// The platform has no attribution API: web, desktop, an iOS simulator,
   /// iOS older than 14.3, or a platform with no plugin registered.
   notSupported,
+
+  /// iOS only: nothing was read because the app did not ask for the Apple
+  /// Ads token (`appleAdsToken: true`). iOS has no other install
+  /// attribution to report. AdServices was not called.
+  notRequested,
 
   /// The read did not finish within the `timeout` given to
   /// [InstallAttribution.read]. The connection was closed.
@@ -87,7 +85,9 @@ enum UnavailableReason {
 /// ```dart
 /// switch (await InstallAttribution.read()) {
 ///   case Attributed(:final referrer):
-///     // a campaign, a shared link, an Apple Ads token
+///     // a campaign or a shared link
+///   case AppleAdsToken(:final token):
+///     // iOS, with `appleAdsToken: true` only: your server resolves it
 ///   case Organic():
 ///     // installed with no campaign
 ///   case Unavailable(:final reason):
@@ -104,13 +104,12 @@ sealed class InstallAttributionResult {
 }
 
 /// The install carries attribution: a Play referrer with a campaign or
-/// custom payload, or an Apple AdServices token.
+/// custom payload. iOS never reports this; see [AppleAdsToken].
 final class Attributed extends InstallAttributionResult {
   /// Creates an attributed result.
   const Attributed({
     required this.source,
     this.referrer,
-    this.token,
     this.clickedAt,
     this.installBeganAt,
     this.clickedAtServer,
@@ -124,10 +123,6 @@ final class Attributed extends InstallAttributionResult {
 
   /// The parsed Play referrer ([AttributionSource.googlePlay] only).
   final InstallReferrer? referrer;
-
-  /// The AdServices attribution token ([AttributionSource.appleAds] only).
-  /// Valid for 24 hours; send it to your server to resolve it.
-  final String? token;
 
   /// When the user tapped the Play Store link, by the device clock.
   final DateTime? clickedAt;
@@ -147,8 +142,26 @@ final class Attributed extends InstallAttributionResult {
   @override
   String toString() =>
       'Attributed(source: ${source.name}, referrer: ${referrer?.raw}, '
-      'token: ${token == null ? null : '<${token!.length} chars>'}, '
       'clickedAt: $clickedAt)';
+}
+
+/// iOS issued an AdServices attribution token. **This is not an
+/// attribution**: Apple issues a token for installs with no campaign too.
+/// Your server decides, by POSTing [token] to Apple's attribution API, which
+/// answers `attribution: true` or `false`. This plugin does not call that API.
+///
+/// Returned only when the app asks for it with `appleAdsToken: true`
+/// ([InstallAttribution.read], `readOnce`, `claimOnce`).
+final class AppleAdsToken extends InstallAttributionResult {
+  /// Creates a token result.
+  const AppleAdsToken(this.token);
+
+  /// The AdServices attribution token. Valid for 24 hours; send it to your
+  /// server to resolve it.
+  final String token;
+
+  @override
+  String toString() => 'AppleAdsToken(<${token.length} chars>)';
 }
 
 /// The install has no campaign: Play reported the default

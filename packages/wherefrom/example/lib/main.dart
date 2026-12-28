@@ -32,6 +32,9 @@ class _AttributionPageState extends State<AttributionPage> {
   bool? _handled;
   bool _loading = false;
 
+  /// Off by default, as in the plugin: iOS then makes no AdServices call.
+  bool _appleAdsToken = false;
+
   @override
   void initState() {
     super.initState();
@@ -42,6 +45,7 @@ class _AttributionPageState extends State<AttributionPage> {
     setState(() => _loading = true);
     final result = await InstallAttribution.read(
       timeout: const Duration(seconds: 10),
+      appleAdsToken: _appleAdsToken,
     );
     final source = await InstallAttribution.installSource();
     final handled = await InstallAttribution.isHandled();
@@ -89,6 +93,17 @@ class _AttributionPageState extends State<AttributionPage> {
             if (_loading) const LinearProgressIndicator(),
             _ResultCard(result: _result),
             const SizedBox(height: 12),
+            if (defaultTargetPlatform == TargetPlatform.iOS)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('appleAdsToken'),
+                subtitle: const Text('Ask AdServices for a token'),
+                value: _appleAdsToken,
+                onChanged: (value) {
+                  _appleAdsToken = value;
+                  _read();
+                },
+              ),
             _InfoTile(
               title: 'Install source',
               value: _source == null
@@ -197,9 +212,9 @@ class _ResultCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final (String title, List<String> lines) = switch (result) {
       null => ('Reading…', const <String>[]),
-      Attributed(source: AttributionSource.appleAds, :final token) => (
-        'Attributed (Apple Ads)',
-        ['token: ${token?.substring(0, 24)}… (send it to your server)'],
+      AppleAdsToken(:final token) => (
+        'Apple Ads token',
+        ['${token.length} characters; your server resolves it with Apple'],
       ),
       Attributed(:final referrer, :final clickedAt) => (
         'Attributed (Google Play)',
