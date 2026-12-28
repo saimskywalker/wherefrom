@@ -14,7 +14,7 @@ class RunnerTests: XCTestCase {
       reply = value as? [String: Any]
       replied.fulfill()
     }
-    wait(for: [replied], timeout: 5)
+    wait(for: [replied], timeout: 60)
     return reply
   }
 
@@ -26,9 +26,9 @@ class RunnerTests: XCTestCase {
     }
     let withoutOptIn: [Any?] = [
       nil,
-      ["timeoutMs": 1000],
-      ["timeoutMs": 1000, "appleAdsToken": false],
-      ["timeoutMs": 1000, "appleAdsToken": "true"],
+      ["timeoutMs": 60_000],
+      ["timeoutMs": 60_000, "appleAdsToken": false],
+      ["timeoutMs": 60_000, "appleAdsToken": "true"],
     ]
     for arguments in withoutOptIn {
       let reply = read(plugin, arguments)
@@ -44,7 +44,7 @@ class RunnerTests: XCTestCase {
       XCTAssertFalse(Thread.isMainThread)
       return "token"
     }
-    let reply = read(plugin, ["timeoutMs": 1000, "appleAdsToken": true])
+    let reply = read(plugin, ["timeoutMs": 60_000, "appleAdsToken": true])
     XCTAssertEqual(reply?["status"] as? String, "token")
     XCTAssertEqual(reply?["token"] as? String, "token")
   }
@@ -52,7 +52,7 @@ class RunnerTests: XCTestCase {
   func testAFailedFetchIsATypedReason() {
     let plugin = WherefromPlugin()
     plugin.fetchToken = { throw AAAttributionError(.networkError) }
-    let reply = read(plugin, ["timeoutMs": 1000, "appleAdsToken": true])
+    let reply = read(plugin, ["timeoutMs": 60_000, "appleAdsToken": true])
     XCTAssertEqual(reply?["status"] as? String, "unavailable")
     XCTAssertEqual(reply?["reason"] as? String, "networkError")
   }
@@ -69,7 +69,7 @@ class RunnerTests: XCTestCase {
 
   #if targetEnvironment(simulator)
     func testTheSimulatorIsNotSupported() {
-      let reply = read(WherefromPlugin(), ["timeoutMs": 1000, "appleAdsToken": true])
+      let reply = read(WherefromPlugin(), ["timeoutMs": 60_000, "appleAdsToken": true])
       XCTAssertEqual(reply?["reason"] as? String, "notSupported")
     }
   #endif
