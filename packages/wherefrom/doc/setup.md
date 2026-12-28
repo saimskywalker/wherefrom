@@ -54,10 +54,11 @@ match on the plugin's build file, and there is nothing to match.
 | AGP 8.x | Yes, as long as the app has KGP 2.0+ on its classpath (every Flutter 3.44+ template does). |
 
 With built-in Kotlin, AGP compiles Kotlin with the KGP version on the build
-classpath. Flutter 3.47 requires 2.2.20+, while AGP 9.1 alone brings 2.2.10,
-so keep the template's `id("org.jetbrains.kotlin.android") version "2.4.0"
-apply false` in the app's `settings.gradle.kts`. It is a version pin, applied
-to no module, and Flutter does not warn about it.
+classpath, and Flutter refuses versions that are too old. Flutter 3.50 needs
+AGP 9.1.1+ and KGP 2.4.10+, and warns below AGP 9.3.1, KGP 2.4.20 and Gradle
+9.5.0. Keep a line such as `id("org.jetbrains.kotlin.android") version
+"2.4.20" apply false` in the app's `settings.gradle.kts`. It is a version
+pin, applied to no module, and Flutter does not warn about it.
 
 ## Release builds
 

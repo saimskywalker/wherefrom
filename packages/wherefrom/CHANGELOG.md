@@ -54,6 +54,13 @@ install that 0.4 marked handled stays handled.
   unless they return a token.
 - The example app has an `appleAdsToken` switch on iOS.
 
+### Compatibility
+
+- Checked with Flutter 3.50.4 as well as 3.47.7. The plugin's build files did
+  not need a change. The example app moved to AGP 9.3.1, Gradle 9.5.0 and
+  KGP 2.4.20, because Flutter 3.50 refuses AGP below 9.1.1 and KGP below
+  2.4.10; see `doc/setup.md`.
+
 ### Docs
 
 - `doc/consume-once.md` lists what iOS stores with and without the opt-in.
