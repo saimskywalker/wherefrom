@@ -67,6 +67,12 @@ install that 0.4 marked handled stays handled.
 - `doc/setup.md` records that AdServices stays linked, with `otool -L`
   results, and why weak linking was not adopted.
 
+### Not tested yet
+
+- Fetching a real token on a physical iPhone. The Swift tests replace the
+  AdServices call, and the simulator issues no tokens. Please open an issue if
+  `appleAdsToken: true` misbehaves on a device.
+
 ## 0.4.1
 
 No API change. The exported names, the method channel, the stored state
